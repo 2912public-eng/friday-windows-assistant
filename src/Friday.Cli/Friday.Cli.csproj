@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>friday-cli</AssemblyName><RootNamespace>Friday.Cli</RootNamespace></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Friday.Core\Friday.Core.csproj" /></ItemGroup>
+</Project>

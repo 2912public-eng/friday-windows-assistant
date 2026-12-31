@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">FRIDAY — voice-first Windows assistant</title>
+  <desc id="desc">A polished product concept graphic showing a dark assistant interface with voice, planning, permissions, and memory panels.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0a0f17"/><stop offset="1" stop-color="#101b28"/></linearGradient>
+    <linearGradient id="aqua" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#9af4ff"/><stop offset="1" stop-color="#43a9ce"/></linearGradient>
+    <radialGradient id="orb"><stop stop-color="#d8fbff"/><stop offset=".27" stop-color="#61d5ec"/><stop offset=".65" stop-color="#167293"/><stop offset="1" stop-color="#0b2232"/></radialGradient>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1600" height="900" rx="30" fill="url(#bg)"/>
+  <circle cx="1180" cy="430" r="220" fill="#36b8d4" opacity=".12" filter="url(#glow)"/>
+  <g transform="translate(70 74)">
+    <rect width="1460" height="752" rx="24" fill="#111923" stroke="#263643" stroke-width="2"/>
+    <rect width="1460" height="58" rx="24" fill="#151f2a"/>
+    <rect y="34" width="1460" height="24" fill="#151f2a"/>
+    <circle cx="28" cy="29" r="6" fill="#f07979"/><circle cx="50" cy="29" r="6" fill="#e7bd68"/><circle cx="72" cy="29" r="6" fill="#78ca9c"/>
+    <text x="108" y="37" fill="#aebdca" font-family="Segoe UI,Arial,sans-serif" font-size="18" letter-spacing="1">FRIDAY  /  PERSONAL ASSISTANT</text>
+    <rect x="0" y="58" width="230" height="694" fill="#0e151e"/>
+    <line x1="230" y1="58" x2="230" y2="752" stroke="#26323d"/>
+    <text x="34" y="112" fill="#8497a6" font-family="Segoe UI,Arial,sans-serif" font-size="15" letter-spacing="2">YOUR SPACE</text>
+    <g font-family="Segoe UI,Arial,sans-serif" font-size="20" fill="#c9d5df">
+      <rect x="18" y="137" width="194" height="52" rx="12" fill="#19303d"/><circle cx="44" cy="163" r="6" fill="#70d8ed"/><text x="64" y="170" fill="#dffaff">Overview</text>
+      <circle cx="44" cy="222" r="5" fill="#728491"/><text x="64" y="229">Talk &amp; type</text>
+      <circle cx="44" cy="281" r="5" fill="#728491"/><text x="64" y="288">Day plan</text>
+      <circle cx="44" cy="340" r="5" fill="#728491"/><text x="64" y="347">Memory</text>
+      <circle cx="44" cy="399" r="5" fill="#728491"/><text x="64" y="406">Permissions</text>
+    </g>
+    <rect x="28" y="670" width="174" height="48" rx="12" fill="#17232d" stroke="#2a3a46"/>
+    <circle cx="51" cy="694" r="7" fill="#83dda8"/><text x="71" y="701" fill="#a9bac6" font-family="Segoe UI,Arial,sans-serif" font-size="16">Ready when you are</text>
+    <text x="282" y="143" fill="#eaf4fb" font-family="Segoe UI,Arial,sans-serif" font-size="40" font-weight="600">Good evening.</text>
+    <text x="284" y="178" fill="#91a4b2" font-family="Segoe UI,Arial,sans-serif" font-size="19">Talk, type, and keep your next step in view.</text>
+    <rect x="282" y="211" width="430" height="392" rx="20" fill="#151f2a" stroke="#263743"/>
+    <circle cx="497" cy="382" r="113" fill="#42bdd9" opacity=".12" filter="url(#glow)"/>
+    <circle cx="497" cy="382" r="86" fill="url(#orb)" stroke="#a1f1fb" stroke-opacity=".52" stroke-width="2"/>
+    <circle cx="497" cy="382" r="56" fill="none" stroke="#a0f2ff" stroke-opacity=".42" stroke-width="1.5"/>
+    <path d="M468 382a29 29 0 0 1 58 0v13a29 29 0 0 1-58 0z" fill="none" stroke="#e6fdff" stroke-width="5" stroke-linecap="round"/>
+    <path d="M455 393v4a42 42 0 0 0 84 0v-4M497 439v21m-25 0h50" fill="none" stroke="#e6fdff" stroke-width="5" stroke-linecap="round"/>
+    <text x="497" y="523" text-anchor="middle" fill="#dce9f2" font-family="Segoe UI,Arial,sans-serif" font-size="21">Voice is ready</text>
+    <text x="497" y="558" text-anchor="middle" fill="#7f95a5" font-family="Segoe UI,Arial,sans-serif" font-size="16">Press Ctrl + Alt + V to talk</text>
+    <rect x="742" y="211" width="402" height="190" rx="20" fill="#151f2a" stroke="#263743"/>
+    <text x="774" y="253" fill="#a9bbc8" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="1.5">TODAY</text>
+    <text x="774" y="298" fill="#eaf4fb" font-family="Segoe UI,Arial,sans-serif" font-size="27">One thing at a time.</text>
+    <text x="774" y="333" fill="#91a4b2" font-family="Segoe UI,Arial,sans-serif" font-size="17">Your reminders and notes, together.</text>
+    <rect x="774" y="356" width="135" height="26" rx="13" fill="#1a3540"/><text x="841" y="375" text-anchor="middle" fill="#a8e9f2" font-family="Segoe UI,Arial,sans-serif" font-size="13">3 reminders</text>
+    <rect x="1174" y="211" width="250" height="190" rx="20" fill="#151f2a" stroke="#263743"/>
+    <text x="1204" y="253" fill="#a9bbc8" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="1.2">CONTROL</text>
+    <circle cx="1209" cy="297" r="7" fill="#83dda8"/><text x="1228" y="303" fill="#d9e6ed" font-family="Segoe UI,Arial,sans-serif" font-size="17">Permission checks</text>
+    <circle cx="1209" cy="337" r="7" fill="#83dda8"/><text x="1228" y="343" fill="#d9e6ed" font-family="Segoe UI,Arial,sans-serif" font-size="17">Action history</text>
+    <rect x="1204" y="362" width="186" height="24" rx="12" fill="#2b2024"/><text x="1297" y="379" text-anchor="middle" fill="#f2a4a2" font-family="Segoe UI,Arial,sans-serif" font-size="13">Emergency stop ready</text>
+    <rect x="742" y="427" width="682" height="176" rx="20" fill="#151f2a" stroke="#263743"/>
+    <text x="774" y="470" fill="#a9bbc8" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="1.5">YOUR CHOICE OF AI</text>
+    <g font-family="Segoe UI,Arial,sans-serif" font-size="16" text-anchor="middle">
+      <rect x="774" y="493" width="134" height="40" rx="12" fill="#1a2a35"/><text x="841" y="519" fill="#dbe8f0">Gemini</text>
+      <rect x="922" y="493" width="134" height="40" rx="12" fill="#1a2a35"/><text x="989" y="519" fill="#dbe8f0">OpenAI</text>
+      <rect x="1070" y="493" width="134" height="40" rx="12" fill="#1a2a35"/><text x="1137" y="519" fill="#dbe8f0">Anthropic</text>
+      <rect x="1218" y="493" width="162" height="40" rx="12" fill="#1a2a35"/><text x="1299" y="519" fill="#dbe8f0">Local models</text>
+    </g>
+    <text x="774" y="570" fill="#8195a4" font-family="Segoe UI,Arial,sans-serif" font-size="16">Choose a provider. Keep your keys protected for your Windows account.</text>
+    <text x="282" y="678" fill="#8295a4" font-family="Segoe UI,Arial,sans-serif" font-size="15" letter-spacing="1.3">DESIGNED FOR WINDOWS  •  VOICE-FIRST  •  PERMISSION-AWARE</text>
+    <rect x="1262" y="650" width="162" height="52" rx="14" fill="url(#aqua)"/><text x="1343" y="683" text-anchor="middle" fill="#07141b" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="700">Explore FRIDAY</text>
+  </g>
+</svg>
