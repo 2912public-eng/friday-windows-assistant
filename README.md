@@ -10,7 +10,7 @@
 
 <p align="center">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20(2004%2B)%20%7C%2011-0078D4?logo=windows&logoColor=white">
-  <img alt="Version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-57C7E8">
+  <img alt="Version 0.11.0" src="https://img.shields.io/badge/version-0.11.0-57C7E8">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-8BC98B">
 </p>
 
@@ -20,7 +20,7 @@
 
 ## Get FRIDAY
 
-Download **FRIDAY-Setup-0.10.0.exe** from the [0.10.0 release](../../releases/tag/v0.10.0), then open it and choose **Install**. The installer is for 64-bit Windows 10 version 2004 or newer and Windows 11. It installs for your Windows account and does not need administrator access.
+Download **FRIDAY-Setup-0.11.0.exe** from the [0.11.0 release](../../releases/tag/v0.11.0), then open it and choose **Install**. The installer is for 64-bit Windows 10 version 2004 or newer and Windows 11. It installs for your Windows account and does not need administrator access.
 
 The installer includes the app and its small wake-word and audio models. Larger optional offline voice and AI models are downloaded only when you choose those features. This build is not digitally signed, so Windows may show an unknown-publisher prompt.
 

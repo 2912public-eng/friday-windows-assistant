@@ -42,9 +42,12 @@ public sealed class LocalMind(Settings settings) : IMind, IDisposable
     readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(6) }; readonly SemaphoreSlim _gate = new(1); readonly string _key = Ids.New("k"); Process? _p; int _port; long _used;
     public string Id => "local";
     public bool Private => true;
-    static string Exe => Path.Combine(Paths.Models, "bin", "llama", "llama-server.exe");
+    static string Cpu => Path.Combine(Paths.Models, "bin", "llama-cpu", "llama-server.exe");
+    static string Gpu => Path.Combine(Paths.Models, "bin", "llama", "llama-server.exe");
+    static bool Accelerated => File.Exists(Gpu) && Parts.Gpu.Value != null;
+    static string Exe => Accelerated ? Gpu : File.Exists(Cpu) ? Cpu : Gpu;
     /// <summary>On a hard disk the first load after a restart takes about a minute, so the owner may keep the file on a faster drive.</summary>
-    string Model => settings.Get("mind.path") is { Length: > 0 } own && File.Exists(own) ? own : Installed(settings.Get("mind.size")) ?? Path.Combine(Paths.Models, Parts.Large);
+    string Model => Path.GetFullPath(settings.Get("mind.path") is { Length: > 0 } own && File.Exists(own) ? own : Installed(settings.Get("mind.size")) ?? Path.Combine(Paths.Models, Parts.Large));
     /// <summary>The size the owner chose, or the largest that is here.</summary>
     static string? Installed(string? size) => new[] { size switch { "small" => Parts.Small, "medium" => Parts.Medium, _ => Parts.Large }, Parts.Large, Parts.Medium, Parts.Small }.Select(p => Path.Combine(Paths.Models, p)).FirstOrDefault(File.Exists);
     /// <summary>Lets go of the loaded model, so that a changed choice takes effect with the next question.</summary>
@@ -66,7 +69,8 @@ public sealed class LocalMind(Settings settings) : IMind, IDisposable
             Volatile.Write(ref _used, Environment.TickCount64); if (Running) return; if (!Available) throw new InvalidOperationException("The local model isn't installed."); Starting = true; Loading?.Invoke();
             var l = new TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); _port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; l.Stop(); var w = Stopwatch.StartNew();
             var i = new ProcessStartInfo(Exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Exe)!, RedirectStandardError = true, RedirectStandardOutput = true };
-            foreach (var a in new[] { "-m", Model, "-ngl", "99", "-c", ((int)settings.Number("mind.context", 16384)).ToString(), "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-np", "1", "--cache-ram", "0", "--sleep-idle-seconds", ((int)Profile.Sleep(settings)).ToString(), "--host", "127.0.0.1", "--port", _port.ToString(), "--jinja", "--no-webui" }) i.ArgumentList.Add(a);
+            foreach (var a in new[] { "-m", Model, "-ngl", Accelerated ? "99" : "0", "-c", ((int)settings.Number("mind.context", 16384)).ToString(), "-np", "1", "--cache-ram", "0", "--sleep-idle-seconds", ((int)Profile.Sleep(settings)).ToString(), "--host", "127.0.0.1", "--port", _port.ToString(), "--jinja", "--no-webui" }) i.ArgumentList.Add(a);
+            if (Accelerated) foreach (var a in new[] { "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0" }) i.ArgumentList.Add(a);
             i.Environment["LLAMA_API_KEY"] = _key; // other programs on this PC can't use it
             _p = Process.Start(i)!; Leash.Hold(_p); _p.PriorityClass = ProcessPriorityClass.BelowNormal; _p.ErrorDataReceived += (_, _) => { }; _p.OutputDataReceived += (_, _) => { }; _p.BeginErrorReadLine(); _p.BeginOutputReadLine();
             while (w.Elapsed < TimeSpan.FromMinutes(4))
@@ -89,6 +93,7 @@ public sealed class LocalMind(Settings settings) : IMind, IDisposable
     {
         await Ready(c);
         var body = new JsonObject { ["messages"] = messages.DeepClone(), ["max_tokens"] = maxTokens, ["temperature"] = deep ? .6 : .35, ["top_p"] = .95, ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = deep } };
+        if (!deep) body["reasoning_effort"] = "none";
         if (tools is { Count: > 0 }) body["tools"] = tools.DeepClone(); if (must) body["tool_choice"] = "required";
         if (schema != null) body["response_format"] = new JsonObject { ["type"] = "json_schema", ["json_schema"] = new JsonObject { ["name"] = "answer", ["strict"] = true, ["schema"] = schema.DeepClone() } };
         using var q = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{_port}/v1/chat/completions") { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") }; q.Headers.Authorization = new("Bearer", _key);

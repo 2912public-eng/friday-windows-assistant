@@ -44,8 +44,9 @@ public sealed class Host : IDisposable
         k.On("brief", _ => { var p = k.Plan(); var b = k.Briefer.Start(p, k.Issues(p), null, null); k.Show(b.Scene); return Task.FromResult<object?>(b.Spoken); });
 
         // What the settings window may read and change. Changes are the owner's; models can't reach these.
+        k.On("images.check", async a => new { message = await new LocalImages(k.Settings).Check(a.Bool("vision") == true, _stop.Token) });
         k.On("settings", _ => Task.FromResult<object?>(k.Settings.All()));
-        k.On("settings.set", a => { var n = a.Str("key")!; var value = a.Str("value") ?? ""; k.Settings.Set(n, value, Origin.Owner); if (n is "mind.path" or "mind.size" or "mind.local") k.Local.Reload(); if (n == "eye") k.Pipe.Broadcast("eye", new { kind = value }); if (n.StartsWith("volume") || n == "mute") k.Pipe.Broadcast("volume", Volume()); k.Events.Publish("settings.changed", new { key = n }, Origin.Owner, "settings"); return Done; });
+        k.On("settings.set", a => { var n = a.Str("key")!; var value = a.Str("value") ?? ""; k.Settings.Set(n, value, Origin.Owner); if (n is "mind.path" or "mind.size" or "mind.local") k.Local.Reload(); if (n is "image.model" or "image.comfy.folder" or "image.comfy.cpu" or "image.url") LocalImages.Stop(); if (n == "eye") k.Pipe.Broadcast("eye", new { kind = value }); if (n.StartsWith("volume") || n == "mute") k.Pipe.Broadcast("volume", Volume()); k.Events.Publish("settings.changed", new { key = n }, Origin.Owner, "settings"); return Done; });
         k.On("status", _ => Task.FromResult<object?>(Status())); k.On("history", a => Task.FromResult<object?>(k.Guardian.History((int)(a.Num("limit") ?? 60)))); k.On("events", a => Task.FromResult<object?>(k.Events.Recent(a.Str("prefix") ?? "", (int)(a.Num("limit") ?? 50))));
         k.On("grants", _ => Task.FromResult<object?>(k.Guardian.Grants())); k.On("grants.set", a => { k.Guardian.SetGrant(a.Str("capability")!, a.Str("scope") ?? "*", a.Str("mode")!, Origin.Owner, a.Num("hours") is { } h ? TimeSpan.FromHours(h) : null); return Done; });
         k.On("capabilities", _ => Task.FromResult<object?>(Capabilities.All.Values)); k.On("usage", _ => Task.FromResult<object?>(k.Usage.Month()));
@@ -64,7 +65,7 @@ public sealed class Host : IDisposable
             var f = Path.GetFullPath(a.Str("folder") ?? throw new ArgumentException("Choose a folder.")); if (!Directory.Exists(f)) throw new ArgumentException("That folder doesn't exist."); if (Json.Element(k.Parts.Report()).Bool("busy") == true) throw new InvalidOperationException("Wait for the download to finish first.");
             k.Local.Reload(); k.Voice?.Release(); k.Settings.Set("models.folder", f, Origin.Owner); Paths.Models = f; return Task.FromResult<object?>(k.Parts.Report());
         });
-        k.Parts.Finished += id => { if (id.StartsWith("mind.")) { k.Settings.Set("mind.size", id[5..], Origin.Owner); k.Local.Reload(); } k.Show(new("notice", [new Notice(Parts.Standard.First(p => p.Id == id).Name + " is ready.")], null, 8)); };
+        k.Parts.Finished += id => { if (id.StartsWith("mind.")) { k.Settings.Set("mind.size", id[5..], Origin.Owner); k.Local.Reload(); } if (id == "image.sd15" && string.IsNullOrWhiteSpace(k.Settings.Get("image.model"))) k.Settings.Set("image.model", Path.Combine(Paths.Models, "images", "checkpoints", "v1-5-pruned-emaonly-fp16.safetensors"), Origin.Owner); k.Show(new("notice", [new Notice(Parts.Standard.First(p => p.Id == id).Name + " is ready.")], null, 8)); };
         k.On("audio", async _ => await Friday.Voice.Devices.List());
         k.Connectors ??= new(k);
         k.On("connectors", _ => Task.FromResult<object?>(k.Connectors.Report())); k.On("connectors.sync", async _ => { await k.Connectors.SyncAll(true, _stop.Token); return k.Connectors.Report(); });

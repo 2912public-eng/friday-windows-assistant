@@ -128,6 +128,17 @@ public sealed partial class Assistant(Kernel k)
         if (await Everyday(i, text, c) is { } everyday) return everyday;
         switch (i.Name)
         {
+            case "image.inspect":
+            {
+                var path = k.Settings.Get("image.input", "");
+                var description = await new LocalImages(k.Settings).Inspect(path, "Describe this image clearly.", c);
+                return new(description, Note(description), g);
+            }
+            case "image.generate":
+            {
+                var path = await new LocalImages(k.Settings).Generate(i["prompt"]!, c);
+                return new(L(g, "Your image is ready.", "Aapki image taiyar hai.", "आपकी तस्वीर तैयार है।"), new Scene("research", [new Headline("Generated image"), new Portrait(path, "Generated image", null, "Local ComfyUI")], null, 60).Checked(Paths.In("media")), g);
+            }
             case "resume": k.Guardian.Resume(Origin.Owner); return Say("I'm working again.", "Main wapas kaam par hoon.", "मैं फिर से काम पर हूँ।");
             case "undo":
                 if (!_undo.TryPop(out var u)) return Say("There's nothing to undo.", "Undo karne ko kuch nahi hai.", "वापस करने के लिए कुछ नहीं है।");

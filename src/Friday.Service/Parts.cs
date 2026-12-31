@@ -22,21 +22,28 @@ public sealed class Parts(HttpClient? http = null, Download[]? list = null)
     const string HF = "https://huggingface.co", GH = "https://github.com", Llama = GH + "/ggml-org/llama.cpp/releases/download/b13435/";
     static readonly Piece[] Runner =
     [
+        new(Llama + "llama-b13435-bin-win-cpu-x64.zip", 27614131, "370cb8d2d0c1735a5fb83eec6d4a6916f39566b9fbb864baee9f0d409b47189c", "bin/llama-cpu", "bin/llama-cpu/llama-server.exe"),
+    ];
+    static readonly Piece[] Cuda =
+    [
         new(Llama + "llama-b13435-bin-win-cuda-13.5-x64.zip", 230106910, "87fbc108d57e6aad439463efa6d1753702eae45fecbca133616247e5b6737dde", "bin/llama", "bin/llama/llama-server.exe"),
         new(Llama + "cudart-llama-bin-win-cuda-13.5-x64.zip", 426314199, "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba", "bin/llama", "bin/llama/cublas64_13.dll"),
     ];
     public const string Large = "llm/gemma-4-12b-it-qat-q4_0.gguf", Medium = "llm/gemma-4-E4B_q4_0-it.gguf", Small = "llm/gemma-4-E2B_q4_0-it.gguf";
     public static readonly Download[] Standard =
     [
-        new("voice", "Offline voice", "Speaks English and Hindi without the internet. Runs on the processor.", "", [new(GH + "/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2", 349886476, "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4", "audio", "audio/kokoro-multi-lang-v1_0/model.onnx")]),
-        new("hearing", "Offline hearing", "Understands speech without the internet, and makes subtitles.", "An NVIDIA card with 4 GB.",
+        new("voice", "Offline voice", "Speaks English and Hindi without the internet. Runs on the processor.", "", [new(GH + "/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2", 349894751, "554078e536e7f426be00f3bda601307dbc26b3baa3607af962abe61fe167c25c", "audio", "audio/kokoro-multi-lang-v1_0/model.onnx")]),
+        new("hearing", "Offline hearing", "Understands speech without the internet, and makes subtitles.", "Runs on the processor.",
         [
             new(HF + "/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin", 574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", "asr/ggml-large-v3-turbo-q5_0.bin"),
-            new(GH + "/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip", 735571214, "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039", "bin/whisper", "bin/whisper/Release/whisper-server.exe"),
-        ], 4),
-        new("mind.small", "Offline AI, small", "Gemma 4 E2B. For simple requests; it makes more mistakes.", "An NVIDIA card with 6 GB.", [.. Runner, new(HF + "/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf", 3349516256, "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634", Small)], 6),
-        new("mind.medium", "Offline AI, medium", "Gemma 4 E4B. A middle way.", "An NVIDIA card with 8 GB.", [.. Runner, new(HF + "/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf", 5154941280, "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee", Medium)], 8),
-        new("mind.large", "Offline AI, large", "Gemma 4 12B, the one FRIDAY was built and tested with.", "An NVIDIA card with 12 GB or more.", [.. Runner, new(HF + "/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/gemma-4-12b-it-qat-q4_0.gguf", 6975879296, "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b", Large)], 12),
+            new(GH + "/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip", 9168428, "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b", "bin/whisper", "bin/whisper/Release/whisper-server.exe"),
+        ]),
+        new("mind.small", "Offline AI, small", "Gemma 4 E2B. For simple requests; it makes more mistakes.", "Runs on the processor; requires several GB of RAM.", [.. Runner, new(HF + "/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf", 3349516256, "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634", Small)]),
+        new("mind.medium", "Offline AI, medium", "Gemma 4 E4B. A middle way.", "Runs on the processor; requires several GB of RAM.", [.. Runner, new(HF + "/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf", 5154941280, "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee", Medium)]),
+        new("mind.large", "Offline AI, large", "Gemma 4 12B.", "Runs on the processor; requires substantial RAM.", [.. Runner, new(HF + "/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/gemma-4-12b-it-qat-q4_0.gguf", 6975879296, "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b", Large)]),
+        new("runtime.cpu", "Local AI runtime", "Runs your own GGUF model on the processor.", "Also included with the offline AI downloads.", [.. Runner]),
+        new("image.sd15", "Image model, Stable Diffusion 1.5", "A 512-pixel image checkpoint for a local ComfyUI installation.", "Runs on the CPU or a compatible GPU. ComfyUI is required.", [new(HF + "/Comfy-Org/stable-diffusion-v1-5-archive/resolve/main/v1-5-pruned-emaonly-fp16.safetensors", 2132696762, "e9476a13728cd75d8279f6ec8bad753a66a1957ca375a1464dc63b37db6e3916", "images/checkpoints/v1-5-pruned-emaonly-fp16.safetensors")]),
+        new("runtime.cuda", "NVIDIA AI runtime", "Optional GPU acceleration for the local language model.", "Requires a compatible NVIDIA driver and CUDA 13.5 GPU.", [.. Cuda], 12),
     ];
 
     const int DiskFull = unchecked((int)0x80070070);
@@ -80,7 +87,7 @@ public sealed class Parts(HttpClient? http = null, Download[]? list = null)
         {
             try { foreach (var x in left) await One(x, stop.Token); Log.Info($"{id} is installed"); Finished?.Invoke(id); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { lock (_gate) _failed[id] = "Stopped. It continues from here next time."; }
-            catch (Exception e) { Log.Error("download " + id, e); lock (_gate) _failed[id] = e is HttpRequestException or IOException { HResult: not DiskFull } or TimeoutException ? "The connection broke. Try again; it continues where it stopped." : e.Message; }
+            catch (Exception e) { Log.Error("download " + id, e); lock (_gate) _failed[id] = e is HttpRequestException { StatusCode: not null } ? e.Message : e is HttpRequestException or IOException { HResult: not DiskFull } or TimeoutException ? "The connection broke. Try again; it continues where it stopped." : e.Message; }
             finally { lock (_gate) { _at = _doing = null; _stop = null; } }
         });
     }

@@ -116,7 +116,7 @@ public sealed class Speaker(Func<string?> device, Func<double> volume) : ISpeake
         _t = new Thread(Loop) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "speaker" }; _t.SetApartmentState(ApartmentState.MTA); _t.Start();
     }
     /// <summary>Drops everything queued, with a very short fade so it doesn't click.</summary>
-    public void Cut() { lock (_gate) { if (_q.Count > 240) { var head = _q.Take(240).ToArray(); _q.Clear(); for (int i = 0; i < 240; i++) _q.Enqueue(head[i] * (1 - i / 240f)); } } }
+    public void Cut() { lock (_gate) { var head = _q.Take(240).ToArray(); _q.Clear(); for (int i = 0; i < head.Length; i++) _q.Enqueue(head[i] * (1 - i / (float)head.Length)); } }
 
     void Loop()
     {

@@ -19,7 +19,11 @@ public sealed class Conversation : IVoice, IDisposable
 {
     readonly Kernel k; readonly IMic _mic; readonly ISpeaker _out; readonly Whisper _asr; readonly LocalVoice _local; readonly WindowsVoice _last = new(); readonly string? _endpoint;
     Ears? _ears; LiveSession? _live; readonly BlockingCollection<float[]> _frames = new(400); CancellationTokenSource _turn = new(); CancellationTokenSource _say = new(); readonly SemaphoreSlim _mouth = new(1), _door = new(1); readonly Timer _tick;
-    DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt; string _said = "", _heard = "", _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt;
+    DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt; string _said = "", _heard = "", _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt, _quietUntil;
+    // Speaker effects reported by Windows do not guarantee usable echo cancellation.
+    // Only allow simultaneous capture when the owner explicitly selects headphones.
+    bool SuppressInput => !k.Settings.Flag("voice.headphones") && (State == Talk.Speaking || Environment.TickCount64 < Interlocked.Read(ref _quietUntil));
+    void SpeakerTail() => Interlocked.Exchange(ref _quietUntil, Environment.TickCount64 + 400);
     public Talk State { get; private set; } = Talk.Off; public string Provider => _live?.Open == true ? "gemini-live" : "local";
 
     public Conversation(Kernel kernel, IMic? mic = null, ISpeaker? speaker = null, string? endpoint = null)
@@ -60,11 +64,14 @@ public sealed class Conversation : IVoice, IDisposable
 
     void Listening()
     {
+        bool suppressed = false;
         foreach (var f in _frames.GetConsumingEnumerable())
             try
             {
                 var rms = 0f; foreach (var x in f) rms += x * x; rms = MathF.Sqrt(rms / f.Length); Level(rms, false);
                 if (State == Talk.Speaking) _echo = Math.Max(_echo * .995f, _out.Level * .5f);
+                if (SuppressInput) { suppressed = true; continue; }
+                if (suppressed) { _ears?.Reset(); _past.Clear(); suppressed = false; }
                 _past.Enqueue(f); while (_past.Count > 1.6 * Mic.Rate / Mic.Frame) _past.Dequeue();
                 _ears?.EnableWake(_wake); _ears?.Hear(f);
                 if (_live is { Open: true } l && State is not (Talk.Off or Talk.Waiting)) { var held = Interlocked.Exchange(ref _held, null) ?? []; if (held.Count == 0 || held[^1] != f) held.Add(f); foreach (var x in held) _ = l.Hear(x).ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); }
@@ -80,7 +87,7 @@ public sealed class Conversation : IVoice, IDisposable
     {
         // Music, a video or a fan can count as one long sentence, and people repeat a name that got no answer, so the name counts wherever it is heard.
         // Only while FRIDAY itself is talking out loud, with no echo cancelling, might it be hearing its own voice.
-        if (State is Talk.Listening or Talk.Thinking || !_wake) return;
+        if (State is Talk.Listening or Talk.Thinking || !_wake || SuppressInput) return;
         if (State == Talk.Speaking && !_mic.Echo && !k.Settings.Flag("voice.headphones") && DateTime.UtcNow - _speechAt > TimeSpan.FromSeconds(1.9)) { Log.Info("heard the name while talking; it may have been my own voice, so I carried on"); return; }
         if (k.Attention.Mode(k.Presence).Mode is (Quiet.Meeting or Quiet.Recording or Quiet.Privacy) and var quiet) { Log.Info($"heard the name, but {quiet} mode is on"); return; }
         Log.Info("heard the name"); _held = [.. _past]; _wokenNow = _named = true; _wokeAt = DateTime.UtcNow; if (State == Talk.Speaking) Hush(); Task.Run(Listen);
@@ -89,7 +96,7 @@ public sealed class Conversation : IVoice, IDisposable
     {
         _speechAt = DateTime.UtcNow; if (State == Talk.Thinking && _busy) { _turn.Cancel(); return; } if (State != Talk.Speaking) return;
         // Without echo cancellation my own voice could trip this, so it takes a clearly louder one.
-        if (!_mic.Echo && !k.Settings.Flag("voice.headphones") && _out.Level > .02f) return;
+        if (SuppressInput) return;
         var w = Stopwatch.StartNew(); Hush(); Took("interrupt", w.Elapsed.TotalMilliseconds); Set(Talk.Listening); _until = DateTime.UtcNow.AddSeconds(9);
     }
     /// <summary>Starts recognising at the first short gap. If the sentence goes on, the guess is thrown away; if not, the wait was free.</summary>
@@ -221,7 +228,7 @@ public sealed class Conversation : IVoice, IDisposable
                 try
                 {
                     if (v == _last) { _why = _local.Available ? "The offline voice failed, so this is Windows' basic voice." : "The offline voice isn't downloaded, so this is Windows' basic voice."; k.Events.Publish("voice.emergency", new { }); }
-                    await foreach (var s in v.Speak(text, lang, c.Token)) { if (!started) { started = true; if (since != null) Took("first-sound", since.Elapsed.TotalMilliseconds); Set(Talk.Speaking); } _out.Play(s); }
+                    await foreach (var s in v.Speak(text, lang, c.Token)) { if (s.Length == 0) continue; if (!started) { started = true; if (since != null) Took("first-sound", since.Elapsed.TotalMilliseconds); Set(Talk.Speaking); } _out.Play(s); }
                     if (started) break;
                 }
                 catch (Exception e) when (e is not OperationCanceledException && !started) { Log.Error("speaking with " + v.Id, e); }
@@ -229,7 +236,7 @@ public sealed class Conversation : IVoice, IDisposable
             await _out.Drained().WaitAsync(c.Token);
         }
         catch (OperationCanceledException) { _out.Cut(); }
-        finally { _mouth.Release(); if (State == Talk.Speaking && _busy) Set(Talk.Thinking); else if (State == Talk.Speaking) Set(_open && _mic.Running && DateTime.UtcNow < _until.AddSeconds(30) ? Talk.Listening : Talk.Off); if (State == Talk.Off && _wake) State = Talk.Waiting; if (!_mic.Running && !_wake) State = Talk.Off; }
+        finally { if (started) SpeakerTail(); _mouth.Release(); if (State == Talk.Speaking && _busy) Set(Talk.Thinking); else if (State == Talk.Speaking) Set(_open && _mic.Running && DateTime.UtcNow < _until.AddSeconds(30) ? Talk.Listening : Talk.Off); if (State == Talk.Off && _wake) State = Talk.Waiting; if (!_mic.Running && !_wake) State = Talk.Off; }
     }
 
     public async Task Say(string text, string lang, CancellationToken c = default)
@@ -260,7 +267,7 @@ public sealed class Conversation : IVoice, IDisposable
                 // Saying it was done is not doing it. Once per request, the model is told that nothing ran.
                 if (!eye && !_checked && heard.Length > 0 && ask == null && _run.Verified + _run.Failed == _acts && Assistant.Claims(said) && !Regex.IsMatch(heard, @"^\s*(did|have|has|had|what|when|which|why|kya|क्या)\b", RegexOptions.IgnoreCase)) { _checked = true; _run.Words = heard; Log.Info("voice claimed without acting; told so"); _ = l.Tell("[Check by FRIDAY's own system, not from the owner] You said you did something, but no tool ran, so nothing happened. Call the right tool for the owner's last request now. If none fits, tell them plainly that it has not been done."); }
                 if (_tour != null) { Onward(); return; }
-                _ = _out.Drained().ContinueWith(_ => { if (State == Talk.Speaking && !_replying) Set(Talk.Listening); });
+                _ = _out.Drained().ContinueWith(_ => { if (State == Talk.Speaking && !_replying) { SpeakerTail(); Set(Talk.Listening); } });
             };
             l.Closed += e => { _why = e.Message; Log.Info("live voice ended: " + e.Message); if (e.Quota) _rest = DateTime.UtcNow.AddHours(1); _replying = false; if (_live == l) _live = null; if (State is Talk.Listening or Talk.Speaking or Talk.Thinking) { if (!e.Quota && l.CanResume) _ = Task.Run(Live); else { Set(Talk.Listening); _ = Task.Run(() => _asr.Ready()); } } };
             try { await l.Connect(Persona(), tools, default); _live = l; _why = ""; return; }

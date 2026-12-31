@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.11.0, December 2026
+
+- Keep speaker playback from feeding back into the microphone and preserve long offline speech sequences.
+- Add a CPU runtime download for local GGUF chat and speech recognition, and correct the offline voice download fingerprint.
+- Add local ComfyUI image generation and editing, plus an optional local vision server.
+- Add a downloadable Stable Diffusion 1.5 checkpoint and on-demand startup for configured ComfyUI environments.
+- Show download server errors directly and clarify offline setup in Settings.
+
 ## 0.10.0, December 2026
 
 - Add multiple local `.gguf` models with a file picker and switch between them in Offline settings.

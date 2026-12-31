@@ -89,7 +89,7 @@ sealed partial class Window_
     {
         var r = await Call("parts"); var gpu = r.TryGetProperty("gpu", out var g) && g.ValueKind == JsonValueKind.Object ? g : default; var gb = gpu.Num("gb") ?? 0;
         Put(Text("These pieces let me work without the internet, and keep everything on this PC. Each is optional. They come from their publishers, and I check every file before using it.", 15, Mist));
-        Put(Row("Graphics card", gb == 0 ? "No NVIDIA card was found, so only the offline voice will work here. Use an online AI instead." : null, Text(gb == 0 ? "None" : $"{gpu.Str("name")}, {gb:0} GB", 16, Mist)), Row("Folder", $"{r.Str("folder")}\n{Gb(r.Num("free") ?? 0)} free on that drive. Files that are already downloaded aren't moved.", Do("Change", async () => { var d = new Microsoft.Win32.OpenFolderDialog { Title = "Where should the large files go?" }; if (d.ShowDialog(this) != true) return; await Call("parts.folder", new { folder = d.FolderName }); await Go("Offline"); }))); if (r.Bool("runtime") == false) Put(Row("Microsoft Visual C++ runtime", "The offline AI and offline hearing need this free part of Windows, and it isn't on this PC. The voice works without it.", Do("Get it from Microsoft", () => { Web("https://aka.ms/vs/17/release/vc_redist.x64.exe"); return Task.CompletedTask; }))); Put(Head("Pieces"));
+        Put(Row("Graphics card", gb == 0 ? "Offline AI and hearing can use the CPU. Larger models will be slower." : null, Text(gb == 0 ? "None detected" : $"{gpu.Str("name")}, {gb:0} GB", 16, Mist)), Row("Folder", $"{r.Str("folder")}\n{Gb(r.Num("free") ?? 0)} free on that drive. Files that are already downloaded aren't moved.", Do("Change", async () => { var d = new Microsoft.Win32.OpenFolderDialog { Title = "Where should the large files go?" }; if (d.ShowDialog(this) != true) return; await Call("parts.folder", new { folder = d.FolderName }); await Go("Offline"); }))); if (r.Bool("runtime") == false) Put(Row("Microsoft Visual C++ runtime", "The offline AI and hearing need this free part of Windows, and it isn't on this PC. The voice works without it.", Do("Get it from Microsoft", () => { Web("https://aka.ms/vs/17/release/vc_redist.x64.exe"); return Task.CompletedTask; }))); Put(Head("Pieces"));
         var rows = new Dictionary<string, (StackPanel Right, TextBlock Note)>();
         foreach (var p in r.GetProperty("parts").EnumerateArray()) { var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; var note = Text("", 14.5, Mist); Put(Row(p.Str("name")!, $"{p.Str("what")} {p.Str("needs")}".Trim(), right), note); rows[p.Str("id")!] = (right, note); }
         void Fill(JsonElement now)
@@ -124,6 +124,56 @@ sealed partial class Window_
         Put(Do("Add model files…", async () => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose local GGUF model files", Filter = "GGUF model files (*.gguf)|*.gguf|All files (*.*)|*.*", Multiselect = true, CheckFileExists = true }; if (d.ShowDialog(this) != true) return; var next = savedModels.ToList(); foreach (var f in d.FileNames.Select(Path.GetFullPath)) if (!next.Contains(f, StringComparer.OrdinalIgnoreCase)) next.Add(f); await SaveModels(next); if (string.IsNullOrWhiteSpace(chosenPath) && d.FileNames.Length > 0) await Keep("mind.path")(Path.GetFullPath(d.FileNames[0])); chosenPath = V("mind.path", d.FileNames[0]); DrawModels(); Say?.Invoke($"Added {d.FileNames.Length} model file(s)."); }).Gap(t: 2), modelRows);
         DrawModels();
         Put(Row("Selected model path", "A .gguf path. The list above keeps several choices so you can switch between them.", Field("Selected model path", chosenPath, async v => { await Keep("mind.path")(v); chosenPath = v; }, 340)));
+        void FileSetting(string title, string key, string filter, string description)
+        {
+            Put(Row(title, description, Side(Do("Choose…", async () =>
+            {
+                var d = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
+                if (d.ShowDialog(this) != true) return;
+                await Keep(key)(d.FileName); await Go("Offline");
+            }), Do("Clear", async () => { await Keep(key)(""); await Go("Offline"); }, Mist))),
+            Text(V(key, "") is { Length: > 0 } value ? value : "Not selected", 14.5, Mist).Gap(t: 2, b: 8));
+        }
+        Put(Head("Offline images and vision"), Row("ComfyUI", "Run ComfyUI locally. Standard .safetensors checkpoints can use the built-in workflow. Other models need an API workflow with {{prompt}}, {{model}} and, for edits, {{image}}.", Field("ComfyUI address", V("image.url", "http://127.0.0.1:8188"), Keep("image.url"), 320)));
+        Put(Row("ComfyUI folder", "Choose a ComfyUI installation with its own .venv. FRIDAY can start it when needed.", Side(Do("Choose…", async () =>
+        {
+            var d = new Microsoft.Win32.OpenFolderDialog { Title = "Choose the ComfyUI folder" };
+            if (d.ShowDialog(this) != true) return;
+            await Keep("image.comfy.folder")(d.FolderName); await Go("Offline");
+        }), Do("Clear", async () => { await Keep("image.comfy.folder")(""); await Go("Offline"); }, Mist))),
+            Text(V("image.comfy.folder", "Not selected"), 14.5, Mist).Gap(t: 2, b: 8),
+            Row("Run ComfyUI on the CPU", "Use this when your graphics card cannot run the installed PyTorch version.", Switch("Run ComfyUI on the CPU", V("image.comfy.cpu", "true") == "true", Keep("image.comfy.cpu"))));
+        FileSetting("ComfyUI API workflow", "image.workflow", "JSON files (*.json)|*.json|All files (*.*)|*.*", "Choose the exported API JSON for your image workflow.");
+        Put(Head("Your image models"));
+        var images = ReadModels(V("image.models", "[]")); var imagePath = V("image.model", ""); var imageRows = new StackPanel();
+        if (imagePath.Length > 0 && !images.Contains(imagePath, StringComparer.OrdinalIgnoreCase)) images.Add(imagePath);
+        async Task SaveImages() => await Keep("image.models")(JsonSerializer.Serialize(images));
+        void DrawImages()
+        {
+            imageRows.Children.Clear();
+            foreach (var path in images)
+            {
+                var current = string.Equals(path, imagePath, StringComparison.OrdinalIgnoreCase);
+                imageRows.Children.Add(Row(Path.GetFileName(path), File.Exists(path) ? path : "File not found.", Side(current ? Text("Selected", 15, Good) : Do("Use", async () => { await Keep("image.model")(path); imagePath = path; DrawImages(); }),
+                    Do("Remove", async () => { images.Remove(path); await SaveImages(); if (current) { imagePath = ""; await Keep("image.model")(""); } DrawImages(); }, Mist))));
+            }
+            if (images.Count == 0) imageRows.Children.Add(Text("Add a .gguf or .safetensors image model.", 14.5, Mist).Gap(t: 2, b: 8));
+        }
+        Put(Do("Add image models…", async () =>
+        {
+            var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose image model files", Filter = "Image models (*.gguf;*.safetensors)|*.gguf;*.safetensors|All files (*.*)|*.*", Multiselect = true, CheckFileExists = true };
+            if (d.ShowDialog(this) != true) return;
+            foreach (var f in d.FileNames.Select(Path.GetFullPath)) if (!images.Contains(f, StringComparer.OrdinalIgnoreCase)) images.Add(f);
+            await SaveImages(); if (imagePath.Length == 0) { imagePath = Path.GetFullPath(d.FileNames[0]); await Keep("image.model")(imagePath); } DrawImages();
+        }).Gap(t: 2), imageRows);
+        DrawImages();
+        Put(Row("Selected image model", "The filename replaces {{model}}. ComfyUI must be able to find the model and its companion files.", Field("Selected image model", imagePath, async v => { await Keep("image.model")(v); imagePath = v; DrawImages(); }, 340)));
+        FileSetting("Source image", "image.input", "Images (*.png;*.jpg;*.jpeg;*.webp)|*.png;*.jpg;*.jpeg;*.webp|All files (*.*)|*.*", "Optional input for an image editing workflow using {{image}}.");
+        Put(Do("Test ComfyUI connection", async () => { var r = await Call("images.check"); Say?.Invoke(r.Str("message") ?? "No response."); }).Gap(t: 4));
+        Put(Row("Vision server", "A local multimodal server with an OpenAI-compatible chat endpoint can describe image files.", Field("Vision address", V("vision.url", "http://127.0.0.1:8080"), Keep("vision.url"), 320)),
+            Row("Vision model name", "The name accepted by your local vision server.", Field("Vision model name", V("vision.model", "local"), Keep("vision.model"), 240)));
+        Put(Do("Test vision connection", async () => { var r = await Call("images.check", new { vision = true }); Say?.Invoke(r.Str("message") ?? "No response."); }).Gap(t: 4),
+            Do("Open image setup guide", () => { Guide("OFFLINE-IMAGES.md"); return Task.CompletedTask; }).Gap(t: 4));
         Put(Row("Use of this PC", "Eco returns the graphics card quickly. Performance keeps the model loaded. Games and recordings always get the graphics card back.", Pick("Use of this PC", [("eco", "Eco"), ("balanced", "Balanced"), ("performance", "Performance")], V("profile", "balanced"), Keep("profile"))), Row("Free the graphics card after", "Minutes without use. Empty follows the choice above.", Field("Free the graphics card after", V("mind.release", ""), Keep("mind.release"), 60)), Row("Pause the offline AI while rendering", null, Switch("Pause the offline AI while rendering", On("yield.render"), Keep("yield.render"))));
     }
     static List<string> ReadModels(string json) { try { return JsonSerializer.Deserialize<string[]>(json)?.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? []; } catch (JsonException) { return []; } }

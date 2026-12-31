@@ -25,7 +25,12 @@ public sealed partial class Phonemes
     public List<string> Read(string text, string lang)
     {
         var outp = new List<string>();
-        foreach (var part in Early(Split(Normal(text, lang)))) { var p = Sentence(part, lang); if (p.Any(char.IsLetter)) outp.Add(p.Length > 480 ? p[..480] : p); }
+        foreach (var part in Early(Split(Normal(text, lang))))
+        {
+            var p = Sentence(part, lang);
+            while (p.Length > 400) { var cut = p.LastIndexOf(' ', 399); if (cut < 1) cut = 400; var head = p[..cut].Trim(); if (head.Any(char.IsLetter)) outp.Add(head); p = p[cut..].TrimStart(); }
+            if (p.Any(char.IsLetter)) outp.Add(p);
+        }
         return outp;
     }
 

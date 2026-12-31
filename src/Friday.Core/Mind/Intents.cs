@@ -158,7 +158,15 @@ public static class Router
     /// <summary>The separate commands in one request, when every part is clearly a command; otherwise null.</summary>
     public static string[]? Several(string text) => Daily.Split(text);
 
-    public static Intent? Read(string text) => One(Strip(text)) is { Name: not ("knowledge" or "app.open" or "search" or "pick" or "file.open" or "youtube") } i ? i : Visual(Strip(text)) is { } t ? new("explain", Language(text), new() { ["topic"] = t }) : One(Strip(text));
+    public static Intent? Read(string text)
+    {
+        var clean = Strip(text);
+        if (Regex.IsMatch(clean, @"^(?:please\s+)?(?:describe (?:this|the) (?:image|picture)|what (?:is|can you see) (?:in|on) (?:this|the) (?:image|picture))[?.!]*$", O))
+            return new("image.inspect", Language(text), []);
+        var image = Regex.Match(clean, @"^(?:(?:please|can you|could you|would you)\s+)*(?:generate|create|draw|make)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|illustration|artwork)(?:\s+(?:of|showing|with))?\s+(.+)$", O);
+        if (image.Success) return new("image.generate", Language(text), new() { ["prompt"] = image.Groups[1].Value.Trim() });
+        return One(clean) is { Name: not ("knowledge" or "app.open" or "search" or "pick" or "file.open" or "youtube") } i ? i : Visual(clean) is { } t ? new("explain", Language(text), new() { ["topic"] = t }) : One(clean);
+    }
 
     static readonly Regex Looks = new(@"(?<![\w\p{M}])(?:(?:in|with) )?(?:a |an )?(?:visual(?:ly|s|ise|ize)?|विज़?ुअल\S*|विज़?ुली|विजुअली)(?:[ -]?(?:style|way|form|format|mode|manner|view|स्टाइल|तरीके|तरीक़े|फॉर्म|फॉर्मेट|मोड|व्यू))?(?: (?:mein|me|main|se|में|मे|से))?(?![\w\p{M}])".Normalize(), O);
     static readonly Regex Front = new(@"^(?:(?:can|could|will) you |please |mujhe |मुझे |प्लीज़? )*(?:(?:give|show|tell|teach|explain|open|make|get)(?: me| us)? )?(?:(?:the|some|all|full|more|complete) )*(?:(?:information|info|details?|facts|knowledge|everything) )?(?:(?:about|on|of|regarding|for) )?(?:the |an? )?".Normalize(), O);

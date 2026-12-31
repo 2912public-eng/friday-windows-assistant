@@ -17,6 +17,7 @@ public static class Tools
     public static string Doing(string tool) => tool switch
     {
         "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "type_text" => "Typing", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "image_generate" => "Generating the image", "image_inspect" => "Understanding the image",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
@@ -60,6 +61,13 @@ public static class Tools
         }
         var list = new List<Tool>
         {
+            new("image_generate", "Generate or edit an image locally using the owner's configured ComfyUI workflow. Use when asked to create an image.", Obj(new { prompt = S("description of the desired image or edit") }, "prompt"), async (e, c) =>
+            {
+                var prompt = Need(e, "prompt"); var path = await new LocalImages(k.Settings).Generate(prompt, c);
+                show(new Scene("research", [new Headline("Generated image"), new Portrait(path, "Generated image", null, "Local ComfyUI")], null, 60).Checked(Paths.In("media")));
+                return "The image was generated and displayed. Its local path is " + path;
+            }),
+            new("image_inspect", "Understand an image file with the owner's local vision server. Use only for an image path the owner provided.", Obj(new { path = S("full path of the image"), question = S("what to find out") }, "path", "question"), async (e, c) => await new LocalImages(k.Settings).Inspect(Need(e, "path"), Need(e, "question"), c)),
             new("plan_read", "The owner's tasks, schedule, deadlines, problems and sponsorships right now.", Obj(new { }), (_, _) =>
             {
                 run.Private = true; var p = k.Plan(); var now = k.Clock.Now;
