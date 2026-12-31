@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/social/friday-preview.svg" alt="Illustrative FRIDAY interface concept with voice, planning, and permission controls" width="100%">
+  <img src="assets/social/friday-live-preview.png" alt="FRIDAY live Windows HUD preview; personal greeting and system statistics redacted" width="100%">
 </p>
 
 ## Get FRIDAY
@@ -67,6 +67,7 @@ The setup script can optionally download additional local models with `.\setup.p
 FRIDAY is a modified and renamed version of ITACHI 0.9.0. The original MIT copyright notice and license are included in [`LICENSE`](LICENSE), and the project attribution is in [`NOTICE.md`](NOTICE.md). Third-party components and assets retain their own terms; see [`docs/THIRD_PARTY_LICENSES.md`](docs/THIRD_PARTY_LICENSES.md).
 
 The name FRIDAY and some optional eye references have separate trademark or character associations and are not covered by the MIT license. See [`NOTICE.md`](NOTICE.md) before redistributing or using the name commercially.
+
 
 
 
