@@ -55,7 +55,9 @@ sealed partial class Window_
     async Task Use(string id)
     {
         var r = await Call("ai.models", new { id }); if (V("cloud.model." + id, "").Length == 0) { var best = r.Str("suggested") ?? throw new InvalidOperationException("The key works, but no suitable model is offered. Type a model name yourself."); await Call("settings.set", new { key = "cloud.model." + id, value = best }); }
-        await Call("settings.set", new { key = "cloud.provider", value = id }); await Call("settings.set", new { key = "mind.cloud", value = "true" });
+        var tested = await Call("ai.try", new { id }); if (tested.Bool("tools") != true) throw new InvalidOperationException($"{tested.Str("model")} answered, but did not use FRIDAY's test tool. Pick another model and try again.");
+        await Call("settings.set", new { key = "cloud.provider", value = id });
+        await Call("settings.set", new { key = "mind.cloud", value = "true" });
     }
 
     async Task Ai()
@@ -103,9 +105,28 @@ sealed partial class Window_
             }
         }
         Fill(r); var turn = _turn; var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) }; t.Tick += async (_, _) => { if (turn != _turn || !IsLoaded) { t.Stop(); return; } try { Fill(await Call("parts")); } catch (Exception e) when (e is IOException or InvalidOperationException or TimeoutException) { t.Stop(); } }; t.Start();
-        Put(Head("How it uses this PC"), Row("Use the offline AI", "Off leaves its files in place.", Switch("Use the offline AI", V("mind.local", "true") == "true", Keep("mind.local"))), Row("Size to use", "If more than one is installed.", Pick("Size to use", [("small", "Small"), ("medium", "Medium"), ("large", "Large")], V("mind.size", "large"), Keep("mind.size"))), Row("A model file of your own", "The full path of a .gguf file. Empty uses the choice above.", Field("A model file of your own", V("mind.path", ""), Keep("mind.path"), 340)));
+        Put(Head("How it uses this PC"), Row("Use the offline AI", "Off leaves its files in place.", Switch("Use the offline AI", V("mind.local", "true") == "true", Keep("mind.local"))), Row("Size to use", "If more than one is installed.", Pick("Size to use", [("small", "Small"), ("medium", "Medium"), ("large", "Large")], V("mind.size", "large"), Keep("mind.size"))));
+        Put(Head("Your GGUF models"));
+        var chosenPath = V("mind.path", ""); var savedModels = ReadModels(V("mind.models", "[]"));
+        var modelRows = new StackPanel();
+        async Task SaveModels(List<string> models) { savedModels = models; await Keep("mind.models")(JsonSerializer.Serialize(models)); }
+        async Task ChooseModel(string path) { await Keep("mind.path")(path); chosenPath = path; await Go("Offline"); Say?.Invoke("Model selected. It will load on the next local AI request."); }
+        void DrawModels()
+        {
+            modelRows.Children.Clear();
+            foreach (var path in savedModels.ToArray())
+            {
+                var exists = File.Exists(path); var current = string.Equals(path, chosenPath, StringComparison.OrdinalIgnoreCase);
+                modelRows.Children.Add(Row(Path.GetFileName(path), exists ? path : "File not found. Choose another file or remove this entry.", Side(current ? Text("Selected", 15, Good) : Do("Use", () => ChooseModel(path)), Do("Remove", async () => { var next = savedModels.Where(x => !string.Equals(x, path, StringComparison.OrdinalIgnoreCase)).ToList(); await SaveModels(next); if (current) await Keep("mind.path")(""); DrawModels(); Say?.Invoke("Model removed from the list."); }, Mist))));
+            }
+            if (savedModels.Count == 0) modelRows.Children.Add(Text("No custom models added yet. Add one or more .gguf files from your PC.", 14.5, Mist).Gap(t: 4, b: 8));
+        }
+        Put(Do("Add model files…", async () => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose local GGUF model files", Filter = "GGUF model files (*.gguf)|*.gguf|All files (*.*)|*.*", Multiselect = true, CheckFileExists = true }; if (d.ShowDialog(this) != true) return; var next = savedModels.ToList(); foreach (var f in d.FileNames.Select(Path.GetFullPath)) if (!next.Contains(f, StringComparer.OrdinalIgnoreCase)) next.Add(f); await SaveModels(next); if (string.IsNullOrWhiteSpace(chosenPath) && d.FileNames.Length > 0) await Keep("mind.path")(Path.GetFullPath(d.FileNames[0])); chosenPath = V("mind.path", d.FileNames[0]); DrawModels(); Say?.Invoke($"Added {d.FileNames.Length} model file(s)."); }).Gap(t: 2), modelRows);
+        DrawModels();
+        Put(Row("Selected model path", "A .gguf path. The list above keeps several choices so you can switch between them.", Field("Selected model path", chosenPath, async v => { await Keep("mind.path")(v); chosenPath = v; }, 340)));
         Put(Row("Use of this PC", "Eco returns the graphics card quickly. Performance keeps the model loaded. Games and recordings always get the graphics card back.", Pick("Use of this PC", [("eco", "Eco"), ("balanced", "Balanced"), ("performance", "Performance")], V("profile", "balanced"), Keep("profile"))), Row("Free the graphics card after", "Minutes without use. Empty follows the choice above.", Field("Free the graphics card after", V("mind.release", ""), Keep("mind.release"), 60)), Row("Pause the offline AI while rendering", null, Switch("Pause the offline AI while rendering", On("yield.render"), Keep("yield.render"))));
     }
+    static List<string> ReadModels(string json) { try { return JsonSerializer.Deserialize<string[]>(json)?.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? []; } catch (JsonException) { return []; } }
     string? _sure;
 
     Task About()

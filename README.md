@@ -10,7 +10,7 @@
 
 <p align="center">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20(2004%2B)%20%7C%2011-0078D4?logo=windows&logoColor=white">
-  <img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-57C7E8">
+  <img alt="Version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-57C7E8">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-8BC98B">
 </p>
 
@@ -20,7 +20,7 @@
 
 ## Get FRIDAY
 
-Download **FRIDAY-Setup-0.9.0.exe** from the [0.9.0 release](../../releases/tag/v0.9.0), then open it and choose **Install**. The installer is for 64-bit Windows 10 version 2004 or newer and Windows 11. It installs for your Windows account and does not need administrator access.
+Download **FRIDAY-Setup-0.10.0.exe** from the [0.10.0 release](../../releases/tag/v0.10.0), then open it and choose **Install**. The installer is for 64-bit Windows 10 version 2004 or newer and Windows 11. It installs for your Windows account and does not need administrator access.
 
 The installer includes the app and its small wake-word and audio models. Larger optional offline voice and AI models are downloaded only when you choose those features. This build is not digitally signed, so Windows may show an unknown-publisher prompt.
 
@@ -32,6 +32,9 @@ The installer includes the app and its small wake-word and audio models. Larger 
 - **Plan your day.** Create reminders, keep notes and memory, and ask for research with sources or visual explanations.
 - **Work with your PC.** Open apps and files, control media, and interact with other windows through a permission system that records actions and includes an emergency stop.
 - **Choose an AI provider.** Connect Gemini, OpenAI, Anthropic, OpenRouter, Groq, or an OpenAI-compatible server. An optional offline model is available on supported hardware.
+- **Set up Gemini with a real connection check.** Paste a Google AI Studio key, choose a listed model, and FRIDAY checks that the model can call its tools before enabling it. Google controls free-tier limits and availability.
+- **Manage several local models.** Add multiple `.gguf` files with the file picker, keep them in the Offline settings list, and switch models without typing paths.
+- **Use the glass settings window.** Settings now uses a Windows frosted backdrop, rounded translucent controls, and clear selected-model status.
 - **Use voice features.** Voice detection, wake-word detection, noise reduction, and offline speech features are available; some optional models require extra downloads.
 
 FRIDAY is designed to ask before actions that need permission. Review its permissions and activity log in Settings before enabling system control.

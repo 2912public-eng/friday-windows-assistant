@@ -57,14 +57,17 @@ public static class Media
         // Every cut lands on a frame, so picture and sound lose exactly the same amount and cannot drift over hundreds of cuts.
         var rate = (await Run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", file], c)).Out.Trim().Trim(',').Split('/'); if (rate.Length != 2 || !double.TryParse(rate[0], CultureInfo.InvariantCulture, out var num) || !double.TryParse(rate[1], CultureInfo.InvariantCulture, out var den) || num <= 0 || den <= 0) return new(false, "That file has no picture I can read.");
         var fps = num / den; var cut = keep.Select(x => (A: Math.Round(x.From * fps), B: Math.Round(x.To * fps))).Where(x => x.B > x.A).ToList(); kept = cut.Sum(x => x.B - x.A) / fps; string S(double frame) => (frame / fps).ToString("0.000000", CultureInfo.InvariantCulture);
-        var picture = string.Join("+", cut.Select(x => $"between(n,{x.A},{x.B - 1})")); var n2 = cut.Count;
-        // FFmpeg 8.0's aselect lets everything through, so the sound is trimmed piece by piece instead.
-        var sound = $"[0:a]asplit={n2}{string.Concat(cut.Select((_, i) => $"[s{i}]"))};" + string.Concat(cut.Select((x, i) => $"[s{i}]atrim=start={S(x.A)}:end={S(x.B)},asetpts=PTS-STARTPTS[p{i}];")) + string.Concat(cut.Select((_, i) => $"[p{i}]")) + $"concat=n={n2}:v=0:a=1[a]";
+        if (cut.Count == 0) return new(false, "No picture frames remain after aligning the cuts.");
+        string Any(IEnumerable<string> parts) { var layer = parts.ToList(); while (layer.Count > 1) { var next = new List<string>((layer.Count + 1) / 2); for (int i = 0; i < layer.Count; i += 2) next.Add(i + 1 < layer.Count ? $"({layer[i]}+{layer[i + 1]})" : layer[i]); layer = next; } return layer[0]; }
+        var picture = Any(cut.Select(x => $"between(n,{x.A},{x.B - 1})"));
+        // Select from the single audio stream instead of splitting it into one full-length stream per kept segment.
+        // A large asplit graph queues every later segment while concat consumes the first, exhausting memory on long recordings.
+        var audio = Any(cut.Select(x => $"between(t,{S(x.A)},{S(x.B)})")); var sound = $"[0:a]aselect='{audio}',asetpts=NB_CONSUMED_SAMPLES/SR/TB[a]";
         var script = Path.GetTempFileName(); await File.WriteAllTextAsync(script, $"[0:v]fps={rate[0]}/{rate[1]}:start_time=0,select='{picture}',setpts=N/({rate[0]}/{rate[1]})/TB[v];{sound}", c);
         try
         {
             var gpu = await Run("ffmpeg", ["-hide_banner", "-nostdin", "-n", "-i", file, "-/filter_complex", script, "-map", "[v]", "-map", "[a]", "-c:v", "h264_nvenc", "-preset", "p5", "-cq", "19", "-c:a", "aac", "-b:a", "256k", dst], c);
-            if (gpu.Code != 0) { if (File.Exists(dst)) File.Delete(dst); var cpu = await Run("ffmpeg", ["-hide_banner", "-nostdin", "-n", "-i", file, "-/filter_complex", script, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-c:a", "aac", "-b:a", "256k", dst], c); if (cpu.Code != 0) { Log.Info("ffmpeg: " + cpu.Err[Math.Max(0, cpu.Err.Length - 600)..]); return new(false, "FFmpeg couldn't write the edited copy."); } }
+            if (gpu.Code != 0) { if (File.Exists(dst)) File.Delete(dst); var cpu = await Run("ffmpeg", ["-hide_banner", "-nostdin", "-n", "-i", file, "-/filter_complex", script, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-c:a", "aac", "-b:a", "256k", dst], c); if (cpu.Code != 0) { var detail = Regex.Replace(cpu.Err, @"\s+", " ").Trim(); if (detail.Length > 240) detail = detail[^240..]; Log.Info("ffmpeg: " + detail); return new(false, "FFmpeg couldn't write the edited copy." + (detail.Length > 0 ? " " + detail : "")); } }
         }
         finally { File.Delete(script); }
         before.Refresh(); var real = await Length(dst, c); var good = Math.Abs(real - kept) < Math.Max(1, kept * .02) && stamp == (before.Length, before.LastWriteTimeUtc);

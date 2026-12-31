@@ -11,9 +11,10 @@ namespace Friday.Control;
 /// <summary>The few pieces this window is made of: words, hairlines and one accent. No boxes, no icons, no panels.</summary>
 static class Kit
 {
-    public static readonly Brush Ground = B(0x0D, 0x0F, 0x11), Ice = B(0xF1, 0xF6, 0xF9), Mist = B(0xA9, 0xB0, 0xB5), Faint = B(0x80, 0x88, 0x8E), Line = B(0x23, 0x28, 0x2C), Signal = B(0x80, 0xDB, 0xED), Amber = B(0xF5, 0xB8, 0x5C), Good = B(0x8C, 0xD6, 0xA8);
+    public static readonly Brush Ground = B(0x0D, 0x0F, 0x11), Ice = B(0xF1, 0xF6, 0xF9), Mist = B(0xA9, 0xB0, 0xB5), Faint = B(0x80, 0x88, 0x8E), Line = B(0x23, 0x28, 0x2C), Signal = B(0x80, 0xDB, 0xED), Amber = B(0xF5, 0xB8, 0x5C), Good = B(0x8C, 0xD6, 0xA8), Glass = A(0x20, 0xE5, 0xF4, 0xF8), GlassEdge = A(0x26, 0xE5, 0xF4, 0xF8);
     public static readonly FontFamily Anek = new(new Uri("pack://application:,,,/"), "./#Anek Devanagari, ./#Anek, Segoe UI, Nirmala UI");
     static Brush B(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
+    static Brush A(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
 
     public static TextBlock Text(string s, double size = 16, Brush? ink = null, FontWeight? w = null) => new() { Text = s, FontSize = size, Foreground = ink ?? Ice, FontWeight = w ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap, LineHeight = size * 1.42, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
     public static StackPanel Stack(params UIElement[] c) { var s = new StackPanel(); foreach (var x in c) s.Children.Add(x); return s; }
@@ -86,7 +87,7 @@ static class Kit
     {
         var g = new Grid { Margin = new(0, 0, 0, 0) }; g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); var l = Stack(Text(title, 17, tone ?? Ice)); if (about is { Length: > 0 }) l.Children.Add(Text(about, 14.5, Mist).Gap(t: 1)); l.Margin = new(0, 13, 36, 13); g.Children.Add(l);
         if (right != null) { if (right is FrameworkElement f) { f.VerticalAlignment = VerticalAlignment.Top; f.Margin = new(0, right is TextBlock ? 13 : 10, 0, 10); } Grid.SetColumn(right, 1); g.Children.Add(right); }
-        return new Border { Child = g, BorderBrush = Line, BorderThickness = new(0, 0, 0, 1) };
+        return new Border { Child = g, Background = Glass, BorderBrush = GlassEdge, BorderThickness = new(1), CornerRadius = new(14), Padding = new(14, 2, 14, 2), Margin = new(0, 0, 0, 8) };
     }
     public static TextBlock Head(string s) => Text(s, 23, Ice, FontWeights.Medium).Gap(t: 30, b: 6);
 }

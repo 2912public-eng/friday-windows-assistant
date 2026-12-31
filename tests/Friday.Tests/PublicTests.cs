@@ -75,6 +75,12 @@ public sealed class PublicTests : IDisposable
 
     [Fact] public async Task The_list_of_models_comes_from_the_service() { _answer = (c, _) => Json_(c, new { data = new[] { new { id = "chat-a" }, new { id = "chat-b" } } }); var r = Json.Element(await k.Cloud.Models("custom", default)); Assert.Equal(2, r.GetProperty("models").GetArrayLength()); Assert.Equal("/v1/models", _asked[0].Path); }
 
+    [Fact] public async Task The_provider_check_requires_a_tool_call()
+    {
+        _answer = (c, b) => b!["tool_choice"]?.ToString() == "required" ? Json_(c, new { choices = new[] { new { message = new { tool_calls = new[] { new { id = "ready-1", type = "function", function = new { name = "ready", arguments = "{\"word\":\"hello\"}" } } } } } } }) : Json_(c, Says("I can answer, but I cannot call tools."));
+        var r = Json.Element(await k.Cloud.Try("custom", default)); Assert.True(r.GetProperty("tools").GetBoolean()); Assert.Equal("/v1/chat/completions", _asked[0].Path); Assert.Equal("required", (string?)_asked[0].Body!["tool_choice"]);
+    }
+
     [Theory]
     [InlineData("gemini", """{"data":[{"id":"models/gemini-embedding-001"},{"id":"models/gemini-pro-x"},{"id":"models/gemini-flash-latest"}]}""", "gemini-flash-latest")]
     [InlineData("openai", """{"data":[{"id":"gpt-4-mini","created":1},{"id":"gpt-9-mini","created":9},{"id":"gpt-9-realtime","created":10},{"id":"whisper-1","created":11}]}""", "gpt-9-mini")]

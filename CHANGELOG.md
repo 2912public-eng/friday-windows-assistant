@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.10.0, December 2026
+
+- Add multiple local `.gguf` models with a file picker and switch between them in Offline settings.
+- Reload the local model when its selected file or size changes.
+- Give FRIDAY Settings a Windows frosted glass backdrop with translucent rounded controls.
+- Verify Gemini setup with a real tool-calling request before turning cloud AI on; show model compatibility failures directly.
+- Fix the Hinglish wake phrase “Friday ruk jao” and reduce memory use when editing recordings with hundreds of cuts.
+
 ## 0.9.0, December 2026
 
 First public version.
