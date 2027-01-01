@@ -20,6 +20,8 @@
 
 ## Get FRIDAY
 
+For phones, the separate [FRIDAY Mobile](mobile/README.md) project provides an installable web app for Android and iPhone. It requires HTTPS hosting and a compatible browser for local Qwen inference.
+
 Download **FRIDAY-Setup-0.12.0.exe** from the [0.12.0 release](../../releases/tag/v0.12.0), then open it and choose **Install**. The installer is for 64-bit Windows 10 version 2004 or newer and Windows 11. It installs for your Windows account and does not need administrator access.
 
 The installer includes the app and its small wake-word and audio models. Larger optional offline voice and AI models are downloaded only when you choose those features. This build is not digitally signed, so Windows may show an unknown-publisher prompt.
