@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.12.0, January 2027
+
+- Use “Hey Friday” for local wake detection and return to standby after each reply.
+- End speech after 1.5–2 seconds of silence or 15 seconds of speech.
+- Prefer local reasoning and voice for spoken turns. The previous Gemini Live path remains available in legacy mode.
+- Add an optional, experimental TinyASR C API adapter and setup guide.
+
 ## 0.11.0, December 2026
 
 - Keep speaker playback from feeding back into the microphone and preserve long offline speech sequences.

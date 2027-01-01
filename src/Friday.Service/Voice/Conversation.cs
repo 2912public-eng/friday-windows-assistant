@@ -17,7 +17,7 @@ public enum Talk { Off, Waiting, Listening, Thinking, Speaking }
 /// </summary>
 public sealed class Conversation : IVoice, IDisposable
 {
-    readonly Kernel k; readonly IMic _mic; readonly ISpeaker _out; readonly Whisper _asr; readonly LocalVoice _local; readonly WindowsVoice _last = new(); readonly string? _endpoint;
+    readonly Kernel k; readonly IMic _mic; readonly ISpeaker _out; readonly Whisper _asr; readonly LocalVoice _local; readonly WindowsVoice _last = new(); readonly VoicePipelineConfig _config = VoicePipelineConfig.Load(); readonly TinyAsr _tiny; readonly string? _endpoint;
     Ears? _ears; LiveSession? _live; readonly BlockingCollection<float[]> _frames = new(400); CancellationTokenSource _turn = new(); CancellationTokenSource _say = new(); readonly SemaphoreSlim _mouth = new(1), _door = new(1); readonly Timer _tick;
     DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt; string _said = "", _heard = "", _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt, _quietUntil;
     // Speaker effects reported by Windows do not guarantee usable echo cancellation.
@@ -28,20 +28,20 @@ public sealed class Conversation : IVoice, IDisposable
 
     public Conversation(Kernel kernel, IMic? mic = null, ISpeaker? speaker = null, string? endpoint = null)
     {
-        k = kernel; _endpoint = endpoint; _mic = mic ?? new Mic(() => k.Settings.Get("voice.microphone")); var sp = speaker ?? new Speaker(() => k.Settings.Get("voice.speakers"), () => k.Settings.Flag("mute") ? 0 : k.Settings.Number("volume.voice", .9)); _out = sp; _asr = new(k.Settings); _local = new(k.Settings);
+        k = kernel; _tiny = new(_config); _endpoint = endpoint; _mic = mic ?? new Mic(() => k.Settings.Get("voice.microphone")); var sp = speaker ?? new Speaker(() => k.Settings.Get("voice.speakers"), () => k.Settings.Flag("mute") ? 0 : k.Settings.Number("volume.voice", .9)); _out = sp; _asr = new(k.Settings); _local = new(k.Settings);
         _mic.Heard += f => { if (!_frames.IsAddingCompleted) _frames.TryAdd(f); }; new Thread(Listening) { IsBackground = true, Name = "ears", Priority = ThreadPriority.AboveNormal }.Start(); _tick = new(_ => Tick(), null, 1000, 500);
         if (sp is Speaker s) s.Levelled += v => Level(v, true);
         k.Events.Subscribe("settings.changed", e => { if (e.Payload.Str("key") is "voice.wake") Arm(); return Task.CompletedTask; });
     }
 
-    public object Status() => new { state = State, provider = Provider, liveModel = _live?.Model, liveConnectMs = _live?.ConnectMs, fallback = _why.Length > 0 ? _why : null, microphone = _mic.Running ? _mic.Name : null, echoCancellation = _mic.Echo, wakeWord = _wake, recogniser = Whisper.Installed ? _asr.Running ? "running" : "ready" : "not installed", offlineVoice = _local.Available ? "kokoro" : "windows", latency = Latency() };
+    public object Status() => new { state = State, provider = Provider, liveModel = _live?.Model, liveConnectMs = _live?.ConnectMs, fallback = _why.Length > 0 ? _why : null, microphone = _mic.Running ? _mic.Name : null, echoCancellation = _mic.Echo, wakeWord = _wake, recogniser = _tiny.Selected ? "tinyasr" : Whisper.Installed ? _asr.Running ? "running" : "ready" : "not installed", offlineVoice = _local.Available ? "kokoro" : "windows", latency = Latency() };
     /// <summary>Medians and worst cases of what was really measured in this run.</summary>
     object Latency() { lock (_lat) return _lat.GroupBy(x => x.Stage).ToDictionary(g => g.Key, g => { var o = g.Select(x => x.Ms).Order().ToArray(); return new { n = o.Length, median = Math.Round(o[o.Length / 2]), p95 = Math.Round(o[Math.Min(o.Length - 1, (int)(o.Length * .95))]) }; }); }
     void Took(string stage, double ms) { lock (_lat) { _lat.Enqueue((stage, ms)); while (_lat.Count > 600) _lat.Dequeue(); } k.Events.Publish("voice.latency", new { stage, ms = Math.Round(ms), provider = Provider }); }
 
     void Set(Talk s)
     {
-        if (State == s) return; State = s; k.Mood(s switch { Talk.Listening => "listening", Talk.Thinking => "thinking", Talk.Speaking => "speaking", _ => "idle" });
+        if (State == s) return; State = s; _ears?.SetActive(s == Talk.Listening); k.Mood(s switch { Talk.Listening => "listening", Talk.Thinking => "thinking", Talk.Speaking => "speaking", _ => "idle" });
     }
     void Level(float v, bool mine) { var t = Environment.TickCount64; if (t - _levelAt < 33) return; _levelAt = t; if (mine ? State == Talk.Speaking : State == Talk.Listening) k.Pipe.Broadcast("level", new { v = Math.Clamp(v * (mine ? 5 : 8), 0, 1) }); }
 
@@ -60,7 +60,7 @@ public sealed class Conversation : IVoice, IDisposable
     readonly Lock _micGate = new(); // the first opening takes over a second, and the timer must not open it a second time meanwhile
     /// <summary>True if this call changed anything.</summary>
     bool Mic_(bool on) { lock (_micGate) { if (on == _mic.Running) return false; if (on) { _ears ??= Make(); _ears.EnableWake(_wake); _ears.Reset(); _mic.Start(); } else { _mic.Stop(); } } k.Pipe.Broadcast("mic", new { open = _mic.Running }); return true; }
-    Ears Make() { var e = new Ears(k.Settings.Get("voice.denoise", "auto") == "on", (float)k.Settings.Number("voice.pause", .55)); e.Started += Began; e.Paused += Guess; e.Resumed += () => { _early?.Cts.Cancel(); _early = null; }; e.Finished += Ended; e.Woken += Woke; return e; }
+    Ears Make() { var e = new Ears(k.Settings.Get("voice.denoise", "auto") == "on", (float)_config.SilenceSeconds, (float)_config.WakeSensitivity); e.Started += Began; e.Paused += Guess; e.Resumed += () => { _early?.Cts.Cancel(); _early = null; }; e.Finished += Ended; e.Woken += Woke; return e; }
 
     void Listening()
     {
@@ -87,7 +87,7 @@ public sealed class Conversation : IVoice, IDisposable
     {
         // Music, a video or a fan can count as one long sentence, and people repeat a name that got no answer, so the name counts wherever it is heard.
         // Only while FRIDAY itself is talking out loud, with no echo cancelling, might it be hearing its own voice.
-        if (State is Talk.Listening or Talk.Thinking || !_wake || SuppressInput) return;
+        if (State is Talk.Listening or Talk.Thinking || !_wake || _named || SuppressInput) return;
         if (State == Talk.Speaking && !_mic.Echo && !k.Settings.Flag("voice.headphones") && DateTime.UtcNow - _speechAt > TimeSpan.FromSeconds(1.9)) { Log.Info("heard the name while talking; it may have been my own voice, so I carried on"); return; }
         if (k.Attention.Mode(k.Presence).Mode is (Quiet.Meeting or Quiet.Recording or Quiet.Privacy) and var quiet) { Log.Info($"heard the name, but {quiet} mode is on"); return; }
         Log.Info("heard the name"); _held = [.. _past]; _wokenNow = _named = true; _wokeAt = DateTime.UtcNow; if (State == Talk.Speaking) Hush(); Task.Run(Listen);
@@ -100,7 +100,7 @@ public sealed class Conversation : IVoice, IDisposable
         var w = Stopwatch.StartNew(); Hush(); Took("interrupt", w.Elapsed.TotalMilliseconds); Set(Talk.Listening); _until = DateTime.UtcNow.AddSeconds(9);
     }
     /// <summary>Starts recognising at the first short gap. If the sentence goes on, the guess is thrown away; if not, the wait was free.</summary>
-    void Guess(float[] s) { if (_live?.Open == true || State != Talk.Listening) return; var c = new CancellationTokenSource(); _early = (c, _asr.Read(s, c.Token)); _ = _early.Value.Text.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); }
+    void Guess(float[] s) { if (_tiny.Selected || _live?.Open == true || State != Talk.Listening) return; var c = new CancellationTokenSource(); _early = (c, _asr.Read(s, c.Token)); _ = _early.Value.Text.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); }
     (CancellationTokenSource Cts, Task<Heard> Text)? _early;
 
     void Ended(float[] s)
@@ -122,13 +122,13 @@ public sealed class Conversation : IVoice, IDisposable
             _held ??= [];
             if (_live?.Open != true && Cloud && DateTime.UtcNow > _rest) await Live();
             if (_live?.Open != true) _held = null;
-            if (_live?.Open != true) { k.Local.Warm(); _ = Task.Run(async () => { try { await Task.WhenAll(_asr.Ready(), _local.Available ? Rehearse() : Task.CompletedTask); } catch (Exception e) { Log.Error("voice start", e); } }); }
+            if (_live?.Open != true) { k.Local.Warm(); _ = Task.Run(async () => { try { await Task.WhenAll(_tiny.Selected ? Task.CompletedTask : _asr.Ready(), _local.Available ? Rehearse() : Task.CompletedTask); } catch (Exception e) { Log.Error("voice start", e); } }); }
         }
         finally { _door.Release(); }
     }
     /// <summary>Loads the offline voice and prepares the phrases that have to come instantly.</summary>
     async Task Rehearse() { foreach (var (t, l) in new[] { ("One moment.", "en"), ("Yes?", "en"), ("एक क्षण।", "hi") }) await foreach (var _ in _local.Speak(t, l, default)) { } }
-    bool Cloud => k.Settings.Get("voice.provider", "gemini") == "gemini" && k.Secrets.Has("gemini");
+    bool Cloud => k.Settings.Get("voice.pipeline", "offline") == "legacy" && k.Settings.Get("voice.provider", "gemini") == "gemini" && k.Secrets.Has("gemini");
     void Rest() { _open = _named = false; _held = null; Pause(); _turn.Cancel(); Set(Talk.Off); State = _wake ? Talk.Waiting : Talk.Off; if (!_wake) Mic_(false); k.Core("close"); }
     public void Release() { Hush(); _asr.Trim(TimeSpan.Zero); _local.Trim(TimeSpan.Zero); }
     public void Hush() { Pause(); _say.Cancel(); _out.Cut(); }
@@ -197,6 +197,10 @@ public sealed class Conversation : IVoice, IDisposable
     /// <summary>Whether a name of mine, or a near spelling of one, is among the first words.</summary>
     public static bool Called(string heard) => Regex.IsMatch(string.Join(' ', heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(4)), @"(?<!\w)friday(?!\w)|फ्राइडे|फ्राईडे|फ़्राइडे", RegexOptions.IgnoreCase);
 
+    public static bool WakePhrase(string heard) => Regex.IsMatch(
+        string.Join(' ', heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(4)),
+        @"(?<!\w)hey[\s,]+friday(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     // ------------------------------------------------------------ on this PC
 
     async Task Turn(float[] audio, Task<Heard>? early)
@@ -204,13 +208,13 @@ public sealed class Conversation : IVoice, IDisposable
         _turn.Cancel(); var cts = _turn = new(); var w = Stopwatch.StartNew(); Set(Talk.Thinking);
         try
         {
-            var h = early is { IsFaulted: false, IsCanceled: false } ? await early : await _asr.Read(audio, cts.Token); Took("recognise", w.Elapsed.TotalMilliseconds); var text = Regex.Replace(h.Text, @"^\s*(hey |ok |okay |hi |हे |सुनो )?((Friday|फ्राइडे|फ़्राइडे)(?![\w'’])[,.!?। ]*)+", "", RegexOptions.IgnoreCase).Trim();
+            var h = early is { IsFaulted: false, IsCanceled: false } ? await early : await (_tiny.Selected ? _tiny.Read(audio, cts.Token) : _asr.Read(audio, cts.Token)); Took("recognise", w.Elapsed.TotalMilliseconds); var text = Regex.Replace(h.Text, @"^\s*(hey[\s,]+|ok |okay |hi |हे |सुनो )?((Friday|फ्राइडे|फ़्राइडे)(?![\w'’])[,.!?। ]*)+", "", RegexOptions.IgnoreCase).Trim();
             // The spotter is quick and can be fooled; the recogniser has the whole sentence. If the name isn't in it, nobody called.
-            if (_named) { _named = false; if (!Called(h.Text)) { Log.Info("woken by something that wasn't the name; ignored"); Rest(); return; } }
-            if (text.Length < 2) { if (h.Text.Length > 0) await Answer("Yes?", "en", w); Set(Talk.Listening); return; }
+            if (_named) { _named = false; if (!WakePhrase(h.Text)) { Log.Info("wake phrase not confirmed; ignored"); Rest(); return; } }
+            if (text.Length < 2) { if (h.Text.Length > 0) await Answer("Yes?", "en", w); Rest(); return; }
             k.Pipe.Broadcast("sound", new { name = "heard" }); k.Pipe.Broadcast("caption", new { who = "owner", text, more = false });
             _busy = true; var ask = k.Assistant.Ask(text, "voice", false, cts.Token); if (await Task.WhenAny(ask, Task.Delay(1800, cts.Token)) != ask && !cts.IsCancellationRequested) _ = Answer(k.Local.Starting ? Router.Language(text) switch { "hi" => "मैं अभी जाग रहा हूँ, एक मिनट दीजिए।", "hinglish" => "Main abhi jaag raha hoon, ek minute dijiye.", _ => "I'm still waking up. Give me up to a minute." } : Router.Language(text) switch { "hi" => "एक क्षण।", "hinglish" => "Ek second.", _ => "One moment." }, Router.Language(text), null);
-            var r = await ask; _busy = false; Took("decide", r.Ms); if (r.Text.Length > 0) { k.Pipe.Broadcast("caption", new { who = "friday", text = r.Text, more = false }); await Answer(r.Text, r.Lang, w); } if (r.Intent is "stop" or "rest" or "quiet.on" or "hide") { Rest(); return; } if (!cts.IsCancellationRequested) Set(Talk.Listening);
+            var r = await ask; _busy = false; Took("decide", r.Ms); if (r.Text.Length > 0) { k.Pipe.Broadcast("caption", new { who = "friday", text = r.Text, more = false }); await Answer(r.Text, r.Lang, w); } if (r.Intent is "stop" or "rest" or "quiet.on" or "hide") { Rest(); return; } if (!cts.IsCancellationRequested) Rest();
         }
         catch (OperationCanceledException) { if (_turn == cts) { _busy = false; if (State == Talk.Thinking) Set(Talk.Listening); } }
         catch (Exception e) { _busy = false; Log.Error("turn", e); k.Show(new("notice", [new Notice("I couldn't process that. " + e.Message, "warn")], null, 6)); Set(Talk.Listening); }

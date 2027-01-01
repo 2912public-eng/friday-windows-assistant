@@ -24,13 +24,14 @@ static class Where
 public sealed class Ears : IDisposable
 {
     readonly VoiceActivityDetector _vad; readonly OnlineSpeechDenoiser? _clean; KeywordSpotter? _spot; OnlineStream? _wake; bool _was; readonly List<float> _keep = []; int _hot, _quiet; readonly float _pause; readonly List<float> _past = []; int _from = -1;
+    readonly float _threshold; readonly object _gate = new(); readonly Queue<float[]> _pre = new(); float[][] _replay = []; bool _active;
     /// <summary>Started: speech is certain. Paused: a short gap, worth starting recognition on. Resumed: the gap wasn't the end. Finished: the turn is over.</summary>
     public event Action? Started; public event Action<float[]>? Paused; public event Action? Resumed; public event Action<float[]>? Finished; public event Action? Woken; public bool Wake { get; private set; }
 
     /// <param name="pause">Silence that ends a turn. Shorter feels quicker but cuts people off.</param>
-    public Ears(bool denoise, float pause = .55f)
+    public Ears(bool denoise, float pause = 1.7f, float? sensitivity = null)
     {
-        var v = new VadModelConfig { SampleRate = Mic.Rate, NumThreads = 1 }; v.SileroVad.Model = Where.Audio("silero_vad.onnx"); v.SileroVad.Threshold = .5f; v.SileroVad.MinSilenceDuration = .22f; _pause = pause; v.SileroVad.MinSpeechDuration = .1f; v.SileroVad.MaxSpeechDuration = 25; v.SileroVad.WindowSize = Mic.Frame; _vad = new(v, 40);
+        var v = new VadModelConfig { SampleRate = Mic.Rate, NumThreads = 1 }; v.SileroVad.Model = Where.Audio("silero_vad.onnx"); v.SileroVad.Threshold = .5f; v.SileroVad.MinSilenceDuration = .22f; _pause = Math.Clamp(pause, 1.5f, 2f); _threshold = sensitivity is { } value ? Math.Clamp(1f - value, .01f, .95f) : Sure; v.SileroVad.MinSpeechDuration = .1f; v.SileroVad.MaxSpeechDuration = 15; v.SileroVad.WindowSize = Mic.Frame; _vad = new(v, 40);
         if (denoise) { var d = new OnlineSpeechDenoiserConfig(); d.Model.Gtcrn.Model = Where.Audio("gtcrn_simple.onnx"); d.Model.NumThreads = 1; _clean = new(d); }
     }
 
@@ -40,7 +41,7 @@ public sealed class Ears : IDisposable
     public void EnableWake(bool on)
     {
         Wake = on; if (!on || _spot != null) return;
-        var c = new KeywordSpotterConfig { MaxActivePaths = 4, KeywordsScore = Boost, KeywordsThreshold = Sure }; c.FeatConfig.SampleRate = Mic.Rate; c.FeatConfig.FeatureDim = 80; c.ModelConfig.Transducer.Encoder = Where.Kws("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Transducer.Decoder = Where.Kws("decoder-epoch-12-avg-2-chunk-16-left-64.onnx"); c.ModelConfig.Transducer.Joiner = Where.Kws("joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Tokens = Where.Kws("tokens.txt"); c.ModelConfig.NumThreads = 1;
+        var c = new KeywordSpotterConfig { MaxActivePaths = 4, KeywordsScore = Boost, KeywordsThreshold = _threshold }; c.FeatConfig.SampleRate = Mic.Rate; c.FeatConfig.FeatureDim = 80; c.ModelConfig.Transducer.Encoder = Where.Kws("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Transducer.Decoder = Where.Kws("decoder-epoch-12-avg-2-chunk-16-left-64.onnx"); c.ModelConfig.Transducer.Joiner = Where.Kws("joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Tokens = Where.Kws("tokens.txt"); c.ModelConfig.NumThreads = 1;
         // The library reads the names once, from a file (handed over in memory they lose their accents), so the file is this moment's own.
         var file = Path.Combine(Path.GetTempPath(), $"friday-names-{Guid.NewGuid():n}.txt"); File.WriteAllText(file, Names(), new UTF8Encoding(false)); c.KeywordsFile = file;
         try { _spot = new(c); _wake = _spot.CreateStream(); } finally { try { File.Delete(file); } catch (IOException) { } }
@@ -50,27 +51,58 @@ public sealed class Ears : IDisposable
     {
         var known = File.ReadLines(Where.Kws("tokens.txt")).Select(l => l.Split(' ')[0]).ToHashSet();
         // The name in the spotter's word pieces, with and without a greeting.
-        string[] say = ["▁F RI DAY", "▁HE Y ▁F RI DAY", "▁O K ▁F RI DAY", "▁F RY ▁DAY", "▁HE Y ▁F RY ▁DAY"];
+        string[] say = ["▁HE Y ▁F RI DAY", "▁HE Y ▁F RY ▁DAY"];
         return string.Join('\n', say.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + " @FRIDAY"));
+    }
+
+    /// <summary>Only the keyword spotter runs in standby. Keep a short audio lead-in in memory.</summary>
+    public void SetActive(bool active)
+    {
+        lock (_gate)
+        {
+            if (_active == active) return;
+            _active = active;
+            if (active) { _replay = [.. _pre]; _pre.Clear(); }
+            else { _replay = []; _pre.Clear(); ResetSpeech(); if (_spot != null && _wake != null) _spot.Reset(_wake); }
+        }
     }
 
     public void Hear(float[] frame)
     {
-        if (_clean != null) { _keep.AddRange(_clean.Run(frame, Mic.Rate).Samples ?? []); if (_keep.Count < Mic.Frame) return; frame = [.. _keep.Take(Mic.Frame)]; _keep.RemoveRange(0, Mic.Frame); }
-        if (Wake && _spot != null && _wake != null)
+        lock (_gate)
         {
-            _wake.AcceptWaveform(Mic.Rate, frame);
-            while (_spot.IsReady(_wake)) { _spot.Decode(_wake); if (_spot.GetResult(_wake).Keyword.Length > 0) { _spot.Reset(_wake); Woken?.Invoke(); } }
+            if (!_active)
+            {
+                if (!Wake || _spot == null || _wake == null) return;
+                _pre.Enqueue(frame);
+                while (_pre.Count > 1.6 * Mic.Rate / Mic.Frame) _pre.Dequeue();
+                _wake.AcceptWaveform(Mic.Rate, frame);
+                while (_spot.IsReady(_wake))
+                {
+                    _spot.Decode(_wake);
+                    if (_spot.GetResult(_wake).Keyword.Length > 0) { _spot.Reset(_wake); Woken?.Invoke(); break; }
+                }
+                return;
+            }
+            var replay = _replay; _replay = [];
+            foreach (var old in replay) ProcessSpeech(old);
+            ProcessSpeech(frame);
         }
+    }
+
+    void ProcessSpeech(float[] frame)
+    {
+        if (_clean != null) { _keep.AddRange(_clean.Run(frame, Mic.Rate).Samples ?? []); if (_keep.Count < Mic.Frame) return; frame = [.. _keep.Take(Mic.Frame)]; _keep.RemoveRange(0, Mic.Frame); }
         _vad.AcceptWaveform(frame); while (!_vad.IsEmpty()) _vad.Pop(); var now = _vad.IsSpeechDetected(); _past.AddRange(frame);
         if (now && !_was) { if (_from < 0) _from = Math.Max(0, _past.Count - Mic.Rate * 55 / 100); else if (_quiet > 0) Resumed?.Invoke(); _quiet = 0; } // the detector needs a moment, so reach back for the first word
         _hot = now ? _hot + 1 : 0; if (_hot == 1) Started?.Invoke();
         if (!now && _was) { _quiet = Mic.Rate * 22 / 100; Paused?.Invoke(Cut()); } else if (!now && _from >= 0) _quiet += frame.Length;
-        if (_from >= 0 && (!now && _quiet >= _pause * Mic.Rate || _past.Count - _from > Mic.Rate * 28)) { var s = Cut(); _from = -1; _quiet = 0; _past.Clear(); Finished?.Invoke(s); }
+        if (_from >= 0 && (!now && _quiet >= _pause * Mic.Rate || _past.Count - _from >= Mic.Rate * 15)) { var s = Cut(); _from = -1; _quiet = 0; _past.Clear(); Finished?.Invoke(s); }
         if (_from < 0 && _past.Count > Mic.Rate * 2) _past.RemoveRange(0, _past.Count - Mic.Rate); _was = now;
     }
     float[] Cut() => [.. _past.Skip(_from).SkipLast(Math.Max(0, _quiet - Mic.Rate * 15 / 100))];
-    public void Reset() { _vad.Reset(); _hot = _quiet = 0; _was = false; _from = -1; _keep.Clear(); _past.Clear(); }
+    void ResetSpeech() { _vad.Reset(); _hot = _quiet = 0; _was = false; _from = -1; _keep.Clear(); _past.Clear(); }
+    public void Reset() { lock (_gate) { ResetSpeech(); _pre.Clear(); _replay = []; } }
     public bool Hearing => _was;
     public void Dispose() { _vad.Dispose(); _clean?.Dispose(); _wake?.Dispose(); _spot?.Dispose(); }
 }
